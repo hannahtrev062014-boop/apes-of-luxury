@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Apes of Luxury</title>
+<style>
+body{margin:0;overflow:hidden;background:#12061f;color:#f6e7b0;font-family:Georgia,serif;touch-action:none}
+#ui{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;padding:20px;background:radial-gradient(#3b1466,#0a0312)}
+h1{font-size:clamp(34px,9vw,80px);margin:0;color:#f2c14e;text-shadow:0 0 30px #a43cff}
+button{font:inherit;font-size:20px;padding:12px 28px;margin:6px;border:2px solid #f2c14e;border-radius:40px;background:#5b1e99;color:#fff}
+button:disabled{opacity:.4}
+#sw button{width:40px;height:40px;padding:0}
+progress{accent-color:#f2c14e;width:240px}
+#bar{position:fixed;bottom:12px;left:12px;display:none}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div style="font-size:64px">👑</div>
+  <h1>APES OF LUXURY</h1>
+  <p>STEP INTO THE LUXURY…</p>
+  <progress id="prog" max="1" value="0"></progress>
+  <p id="msg">Loading engine</p>
+  <div id="sw"></div>
+  <div><input id="server" type="hidden"><input id="key" type="password" placeholder="Staff key (staff only)"> <input id="room" placeholder="Room code (blank = public)" maxlength="8"> <button id="join" disabled>Join Tag</button></div>
+  <div><button id="vr" disabled>Enter VR</button><button id="flat" disabled>Preview on screen</button></div>
+  <p>On Meta Quest, open this page in Meta Quest Browser and press Enter VR.<br>Push the ground with your hands to move, right stick turns, trigger and grip curl your fingers.</p>
+</div>
+<button id="bar">Menu</button>
+
+<script type="module">
+const $=id=>document.getElementById(id);
+let THREE;
+try{THREE=await import('https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js')}
+catch(e){$('msg').textContent='The 3D engine did not load. Check your connection and reload.';throw e}
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z), R=(a,b)=>a+Math.random()*(b-a);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.xr.enabled=true;
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x190830);
+scene.fog=new THREE.Fog(0x190830,25,85);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,200);
+camera.position.y=1.6;
+const rig=new THREE.Group(); rig.add(camera); rig.position.z=8; scene.add(rig);
+
+const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.4,metalness:.3,...o});
+const gold=std(0xf2b83d,{metalness:.8,roughness:.25,emissive:0x3a2500});
+const dark=std(0x17101f), crystal=std(0xb45cff,{emissive:0x6a14c8,flatShading:true});
+function add(geo,mat,x=0,y=0,z=0,parent=scene){const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m}
+const spin=[], floaters=[], falls=[];
+
+function lights(){
+  scene.add(new THREE.HemisphereLight(0xc9a0ff,0x241030,1.6));
+  const sun=new THREE.DirectionalLight(0xffd99a,1.8);sun.position.set(5,12,8);scene.add(sun);
+}
+function floor(){
+  add(new THREE.CylinderGeometry(20,19,1,64),std(0x160b24,{metalness:.7,roughness:.12}),0,-.5,0);
+  for(const r of [4,9,14,19.7]) add(new THREE.TorusGeometry(r,.05,6,96),gold,0,.01,0).rotation.x=Math.PI/2;
+}
+function waterfalls(){
+  const mat=new THREE.ShaderMaterial({transparent:true,side:THREE.DoubleSide,uniforms:{t:{value:0}},
+    vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'uniform float t;varying vec2 u;void main(){float s=sin(u.x*60.+sin(u.x*17.)*4.)*.5+.5;float f=fract(u.y*3.+t+s);float a=.45+.45*f*s;gl_FragColor=vec4(mix(vec3(.3,.02,.65),vec3(.9,.65,1.),f*s),a*smoothstep(0.,.15,u.y));}'});
+  falls.push(mat);
+  for(const a of [-2.3,-.8,.8,2.3]){
+    const x=Math.sin(a)*24,z=-Math.cos(a)*24;
+    add(new THREE.PlaneGeometry(5,18),mat,x,6,z).lookAt(0,6,0);
+    add(new THREE.DodecahedronGeometry(3.4),dark,x*1.05,16,z*1.05);
+  }
+}
+function islands(){
+  for(let i=0;i<16;i++){
+    const g=new THREE.Group(),a=i/16*Math.PI*2,d=R(25,42);
+    g.position.set(Math.sin(a)*d,R(1,16),Math.cos(a)*d);
+    add(new THREE.ConeGeometry(R(1.5,3),R(3,6),7),std(0x2b1a3d,{flatShading:true}),0,-2,0,g).rotation.x=Math.PI;
+    for(let j=0;j<3;j++) add(new THREE.OctahedronGeometry(R(.4,.9)),crystal,R(-1,1),R(0,1),R(-1,1),g).scale.y=2;
+    scene.add(g);floaters.push([g,g.position.y]);
+  }
+}
+function crown(x,y,z,s){
+  const g=new THREE.Group();g.position.set(x,y,z);g.scale.setScalar(s);
+  add(new THREE.CylinderGeometry(1,1,.45,24,1,true),std(0xf2b83d,{side:2,metalness:.8,emissive:0x4a3000}),0,0,0,g);
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;
+    add(new THREE.ConeGeometry(.22,.8,4),gold,Math.sin(a),.6,Math.cos(a),g);
+    add(new THREE.SphereGeometry(.11,8,8),crystal,Math.sin(a),1.05,Math.cos(a),g);}
+  scene.add(g);return g;
+}
+function logo(){
+  const c=document.createElement('canvas');c.width=1024;c.height=256;const x=c.getContext('2d');
+  x.textAlign='center';x.font='bold 92px Georgia';x.shadowColor='#b14cff';x.shadowBlur=30;x.fillStyle='#ffd76a';
+  x.fillText('APES OF LUXURY',512,120);x.font='44px Georgia';x.fillStyle='#fff';x.fillText('STEP INTO THE LUXURY…',512,200);
+  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+  add(new THREE.PlaneGeometry(12,3),new THREE.MeshBasicMaterial({map:t,transparent:true,fog:false}),0,6.5,-14);
+  spin.push(crown(0,9,-14,1.2));
+}
+function architecture(){
+  for(let i=0;i<10;i++){const a=(i+.5)/10*Math.PI*2,x=Math.sin(a)*17,z=Math.cos(a)*17;
+    add(new THREE.CylinderGeometry(.45,.6,7,12),dark,x,3.5,z);
+    add(new THREE.TorusGeometry(.6,.1,8,24),gold,x,6.8,z).rotation.x=Math.PI/2;
+    add(new THREE.OctahedronGeometry(.6),crystal,x,8,z);}
+  for(const [r,y] of [[3,8],[4,9.5]]) spin.push(add(new THREE.TorusGeometry(r,.08,8,80),crystal,0,y,0));
+  add(new THREE.CylinderGeometry(1.2,1.5,1,8),dark,0,.5,0);spin.push(crown(0,1.7,0,.7));
+  // platforms and a glowing bridge (scenery until climbing arrives)
+  for(let i=0;i<9;i++) add(new THREE.BoxGeometry(2,.15,1),i%2?crystal:gold,-11+i*.3,.4+i*.35,6-i*1.4);
+  // hidden alcove behind a false wall: walk around it
+  add(new THREE.BoxGeometry(5,3,.4),dark,13,1.5,-7);spin.push(crown(13,1,-9,.4));
+}
+
+/* Arms: forearm, wrist, palm and three fingers, with instanced fur strands */
+const skin=std(0x17110f,{roughness:.8,metalness:0}), fur=std(0x1c1614,{roughness:.9,metalness:0});
+function furOn(parent,r0,r1,len,z,n){
+  const geo=new THREE.ConeGeometry(.0016,.035,3);geo.translate(0,.017,0);
+  const m=new THREE.InstancedMesh(geo,fur,n),o=new THREE.Object3D(),up=V(0,1,0);
+  for(let i=0;i<n;i++){const t=Math.random(),a=R(0,6.283),r=r0+(r1-r0)*t,nx=Math.cos(a),ny=Math.sin(a);
+    o.position.set(nx*r,ny*r,z+t*len);o.quaternion.setFromUnitVectors(up,V(nx*.5,ny*.5,1).normalize());
+    o.scale.setScalar(R(.6,1.4));o.updateMatrix();m.setMatrixAt(i,o.matrix);}
+  parent.add(m);
+}
+function arm(){
+  const g=new THREE.Group(),fingers=[];
+  const tube=add(new THREE.CylinderGeometry(.075,.045,.36,14),skin,0,0,.23,g);tube.rotation.x=Math.PI/2;
+  furOn(g,.046,.075,.36,.05,1800);
+  add(new THREE.SphereGeometry(.05,14,10),skin,0,0,.04,g);
+  add(new THREE.BoxGeometry(.11,.045,.09),skin,0,0,-.01,g);
+  for(const x of [-.037,0,.037]){
+    const a=new THREE.Group();a.position.set(x,0,-.055);g.add(a);
+    const seg=p=>add(new THREE.CapsuleGeometry(.016,.035,4,8),skin,0,0,-.028,p).rotation.x=Math.PI/2;
+    seg(a);const b=new THREE.Group();b.position.z=-.056;a.add(b);seg(b);fingers.push([a,b]);
+  }
+  g.userData={fingers,curl:[0,0,0]};return g;
+}
+const arms=[arm(),arm()], grips=[0,1].map(i=>{const g=renderer.xr.getControllerGrip(i);rig.add(g);return g});
+const inputs=[];
+grips.forEach((g,i)=>{
+  g.addEventListener('connected',e=>{const h=e.data.handedness==='right'?1:0;inputs[i]=e.data;g.add(arms[h]);arms[h].position.set(0,0,0);arms[h].visible=true});
+  g.addEventListener('disconnected',()=>{inputs[i]=null});
+});
+function flatArms(){arms.forEach((a,i)=>{camera.add(a);a.position.set(i?.25:-.25,-.25,-.5);a.visible=true})}
+
+const colors={Black:0x1c1614,'Dark brown':0x3b2314,'Light brown':0x9a6a3c,Gray:0x77777f,White:0xe8e4dc,Orange:0xc9641c,Purple:0x6d2aa8,Blue:0x2454b8,Red:0xa31f24};
+for(const [name,c] of Object.entries(colors)){
+  const b=document.createElement('button');b.style.background='#'+c.toString(16).padStart(6,'0');b.ariaLabel=name;b.title=name;
+  const set=()=>{fur.color.setHex(c);skin.color.setHex(c).multiplyScalar(.7);try{localStorage.aolColor=name}catch{}};
+  b.onclick=set;$('sw').append(b);
+  try{if(localStorage.aolColor===name)set()}catch{}
+}
+
+function ambience(){
+  const a=new AudioContext(),out=a.createGain();out.gain.value=.04;out.connect(a.destination);
+  for(const f of [110,164.8,220.5,277.2]){const o=a.createOscillator(),g=a.createGain(),l=a.createOscillator(),d=a.createGain();
+    o.frequency.value=f;g.gain.value=.25;l.frequency.value=R(.05,.2);d.gain.value=.2;
+    l.connect(d).connect(g.gain);o.connect(g).connect(out);o.start();l.start();}
+}
+
+// Client side of multiplayer: sends your pose, draws other apes, shows Tag status.
+function connect({ THREE, scene, camera, arms, arm, fur, url, room, say, onAdmin }) {
+  const ws = new WebSocket(url.trim().replace(/^http/, 'ws').replace(/\/$/, '') + '?room=' + encodeURIComponent(room));
+  const others = new Map(), V = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 96;
+  const ctx = canvas.getContext('2d'), tex = new THREE.CanvasTexture(canvas);
+  const hud = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  hud.scale.set(0.6, 0.11, 1); hud.position.set(0, 0.22, -1); camera.add(hud); scene.add(camera.parent);
+  let me = 0, shown = '';
+  const show = text => {
+    if (text === shown) return; shown = text; say(text);
+    ctx.clearRect(0, 0, 512, 96); ctx.fillStyle = '#2a0d4a'; ctx.fillRect(0, 0, 512, 96);
+    ctx.fillStyle = '#ffd76a'; ctx.font = '30px Georgia'; ctx.textAlign = 'center'; ctx.fillText(text, 256, 58, 500);
+    tex.needsUpdate = true;
+  };
+  show('Connecting');
+  const make = () => {
+    const mat = fur.clone(), hands = [arm(), arm()];
+    hands.forEach(h => { h.traverse(o => { if (o.isMesh) o.material = mat; }); scene.add(h); });
+    const mark = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff2a2a }));
+    mark.rotation.x = Math.PI / 2; scene.add(mark);
+    return { mat, hands, mark };
+  };
+  const drop = o => scene.remove(o.mark, ...o.hands);
+  const send = setInterval(() => {
+    if (ws.readyState !== 1) return;
+    camera.getWorldPosition(V); camera.getWorldQuaternion(Q); E.setFromQuaternion(Q, 'YXZ');
+    const head = [V.x, V.y, V.z, E.y], hands = [];
+    for (const a of arms) { a.getWorldPosition(V); a.getWorldQuaternion(Q); hands.push(V.x, V.y, V.z, Q.x, Q.y, Q.z, Q.w); }
+    ws.send(JSON.stringify({ head, hands, color: fur.color.getHex() }));
+  }, 66);
+  ws.onmessage = e => {
+    const s = JSON.parse(e.data);
+    if (s.you) { me = s.you; return; }
+    if (s.admin) { onAdmin(s.admin); return; }
+    const live = new Set();
+    for (const p of s.players) {
+      if (p.id === me) continue;
+      live.add(p.id);
+      if (!others.has(p.id)) others.set(p.id, make());
+      const o = others.get(p.id), isIt = p.id === s.it;
+      o.mat.color.setHex(p.color); o.mat.emissive.setHex(isIt ? 0x880000 : 0);
+      o.hands.forEach((h, i) => { h.position.fromArray(p.hands, i * 7); h.quaternion.fromArray(p.hands, i * 7 + 3); });
+      o.mark.visible = isIt; o.mark.position.set(p.head[0], p.head[1] + 0.35, p.head[2]);
+    }
+    for (const [id, o] of others) if (!live.has(id)) { drop(o); others.delete(id); }
+    const role = s.phase === 'play' ? (s.it === me ? 'You are IT! ' : 'Run! ') + s.left + 's. ' : '';
+    show('Ape ' + me + ' | ' + s.players.length + ' online. ' + role + s.note);
+  };
+  ws.onclose = () => { clearInterval(send); others.forEach(drop); others.clear(); show('Disconnected. Press Join to try again.'); };
+  return ws;
+}
+
+// Real progress: one step per finished part of the lobby
+const steps=[lights,floor,waterfalls,islands,architecture,logo];
+for(let i=0;i<steps.length;i++){
+  $('msg').textContent='Building the lobby';steps[i]();$('prog').value=(i+1)/steps.length;
+  await new Promise(requestAnimationFrame);
+}
+$('msg').textContent='Lobby ready';$('flat').disabled=false;$('join').disabled=false;
+let net=null;
+$('server').value=location.protocol.startsWith('http')?location.origin:'';
+$('join').onclick=async()=>{
+  if(!$('server').value){$('msg').textContent='Open the game from its web link to play online.';return}
+  try{net?.close();
+    if(!renderer.xr.isPresenting&&!arms[0].parent)flatArms();
+    net=connect({THREE,scene,camera,arms,arm,fur,url:$('server').value,room:$('room').value,say:t=>$('msg').textContent=t,onAdmin});
+  }catch(e){$('msg').textContent='Could not connect: '+e.message}
+};
+let sound=false;const startSound=()=>{if(!sound){sound=true;ambience()}};
+
+if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr').catch(()=>false)) $('vr').disabled=false;
+else $('msg').textContent='Lobby ready. VR is not available in this browser.';
+
+$('vr').onclick=async()=>{
+  try{startSound();
+    const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    camera.position.set(0,0,0);camera.rotation.set(0,0,0);
+    s.addEventListener('end',()=>{$('ui').style.display='grid';arms.forEach(a=>a.visible=false);camera.position.y=1.6});
+    await renderer.xr.setSession(s);autoJoin();renderer.xr.setFoveation(1);$('ui').style.display='none';
+  }catch(e){$('msg').textContent='VR did not start: '+e.message}
+};
+$('flat').onclick=()=>{startSound();flatArms();autoJoin();$('ui').style.display='none';$('bar').style.display='block'};
+$('bar').onclick=()=>{$('ui').style.display='grid';$('bar').style.display='none'};
+
+
+// Secret keypad and Admin Room. The server alone decides who gets in.
+const keys3=[],Y=40;let typed='',screenTex,screenCtx,flash=0,audio;
+function label(text,w,h,px){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+  const t=new THREE.CanvasTexture(c);const draw=a=>{x.fillStyle='#1b0b2e';x.fillRect(0,0,w,h);x.fillStyle='#ffd76a';x.textAlign='center';x.font=px+'px Georgia';
+  a.forEach((l,i)=>x.fillText(l,w/2,h*(i+1)/(a.length+1)+px/3,w-10));t.needsUpdate=true};draw([].concat(text));return {mat:new THREE.MeshBasicMaterial({map:t}),draw}}
+function beep(f,len=.1){try{audio||=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.frequency.value=f;g.gain.value=.08;
+  o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+len)}catch{}}
+const pad=new THREE.Group();pad.position.set(13,1.25,-7.23);pad.rotation.y=Math.PI;scene.add(pad);
+add(new THREE.BoxGeometry(.46,.8,.04),gold,0,0,0,pad);
+const show=label(['ENTER ADMIN ROOM CODE',' '],512,192,38);add(new THREE.PlaneGeometry(.42,.16),show.mat,0,.29,.025,pad);
+const view=msg=>show.draw(['ENTER ADMIN ROOM CODE',msg||'*'.repeat(typed.length)||' ']);
+['1','2','3','4','5','6','7','8','9','⌫','0','Clear','ENTER'].forEach((k,i)=>{
+  const big=k==='ENTER',b=add(new THREE.BoxGeometry(big?.34:.1,.09,.04),label(k,big?256:96,96,k.length>1?34:56).mat,big?0:(i%3-1)*.12,.14-Math.floor(i/3)*.11,.03,pad);
+  b.userData.k=k;keys3.push(b)});
+function press(k){
+  beep(600);
+  if(k==='⌫')typed=typed.slice(0,-1);else if(k==='Clear')typed='';
+  else if(k==='ENTER'){
+    if(net?.readyState!==1){typed='';view('Join online first');return}
+    net.send(JSON.stringify({code:typed,key:$('key').value}));typed='';view('Checking');return}
+  else if(typed.length<8)typed+=k;
+  view();
+}
+function teleport(x,y,z){vel.set(0,0,0);prev.fill(null);rig.position.set(x,y,z);flash=1;beep(880,.5)}
+function onAdmin(result){
+  if(result==='ok'){view();teleport(0,Y,5)}
+  else{beep(150,.4);view(result==='denied'?'Staff only':result==='slow'?'Wait a minute':'Wrong code')}
+}
+const marble=std(0x08060a,{metalness:.8,roughness:.1}),neon=new THREE.MeshBasicMaterial({color:0xb14cff});
+add(new THREE.CylinderGeometry(10,10,.4,48),marble,0,Y-.2,0);
+for(const r of [3,6,9.8]) add(new THREE.TorusGeometry(r,.04,6,80),neon,0,Y+.02,0).rotation.x=Math.PI/2;
+for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4;add(new THREE.CylinderGeometry(.3,.3,5,12),gold,Math.sin(a)*9.3,Y+2.5,Math.cos(a)*9.3)}
+add(new THREE.PlaneGeometry(7,3),label(['ADMIN ROOM','Staff panels are not built yet'],1024,440,64).mat,0,Y+3,-9);
+for(const x of [-3,3]){add(new THREE.BoxGeometry(2.4,.5,1),dark,x,Y+.3,-3);add(new THREE.BoxGeometry(2.4,.8,.25),gold,x,Y+.9,-3.5)}
+add(new THREE.TorusGeometry(1.1,.12,12,48),neon,0,Y+1.2,8.5);
+add(new THREE.PlaneGeometry(1.6,.4),label('Back to lobby',512,128,56).mat,0,Y+2.7,8.5).rotation.y=Math.PI;
+const veil=add(new THREE.SphereGeometry(.3,16,12),new THREE.MeshBasicMaterial({color:0x9b30ff,side:THREE.BackSide,transparent:true,depthTest:false}),0,0,0,camera);
+veil.visible=false;if(!camera.parent)rig.add(camera);
+const ray=new THREE.Raycaster(),tip=V(),eye=V(),held=[null,null];
+function adminTick(dt){
+  arms.forEach((a,i)=>{if(!a.parent||!a.visible)return;a.updateWorldMatrix(true,false);tip.set(0,0,-.12).applyMatrix4(a.matrixWorld);
+    const hit=keys3.find(b=>b.getWorldPosition(eye).distanceTo(tip)<.055)||null;
+    if(hit&&hit!==held[i])press(hit.userData.k);held[i]=hit});
+  camera.getWorldPosition(eye);
+  if(rig.position.y>20&&Math.hypot(eye.x,eye.z-8.5)<.9)teleport(0,0,8);
+  veil.visible=flash>0;veil.material.opacity=flash;flash-=dt;
+}
+
+// Connect automatically and remember the staff key on this device
+function autoJoin(){if($('server').value&&!(net&&net.readyState<2))$('join').onclick()}
+try{$('key').value=localStorage.aolKey||''}catch{}
+$('key').oninput=()=>{try{localStorage.aolKey=$('key').value}catch{}};
+
+// Screen preview: drag left half to move, right half to look
+const keys={},touch={x:0,y:0};let drag=null;
+onkeydown=e=>keys[e.code]=1;onkeyup=e=>keys[e.code]=0;
+const el=renderer.domElement;
+el.onpointerdown=e=>{down=[e.clientX,e.clientY];drag={x:e.clientX,y:e.clientY,move:e.clientX<innerWidth/2};el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(drag.move){touch.x=Math.max(-1,Math.min(1,dx/60));touch.y=Math.max(-1,Math.min(1,dy/60))}
+  else{rig.rotation.y-=dx*.005;camera.rotation.x=Math.max(-1.2,Math.min(1.2,camera.rotation.x-dy*.005));drag.x=e.clientX;drag.y=e.clientY}};
+let down=[0,0];
+el.onpointerup=el.onpointercancel=e=>{drag=null;touch.x=touch.y=0;
+  if(e.type!=='pointerup'||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},camera);
+  const hit=ray.intersectObjects(keys3)[0];if(hit&&hit.distance<4)press(hit.object.userData.k)};
+onresize=()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)};
+
+// Hand movement: a hand on the ground pushes your body the opposite way
+const prev=[null,null],vel=V();
+function handMove(dt){
+  const admin=rig.position.y>20,floor=admin?Y:0,move=V();let n=0;
+  grips.forEach((g,i)=>{
+    const rel=g.position.clone().applyQuaternion(rig.quaternion);
+    if(!g.visible||rig.position.y+rel.y>floor+.08){prev[i]=null;return}
+    if(prev[i]){move.add(prev[i]).sub(rel);n++}
+    prev[i]=rel;
+  });
+  if(n){move.divideScalar(n);rig.position.add(move);vel.copy(move).divideScalar(dt).clampLength(0,5.5)}
+  else{vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt)}
+  prev.forEach(r=>{if(r)rig.position.y=Math.max(rig.position.y,floor-r.y)});
+  if(rig.position.y<=floor-.5){rig.position.y=floor-.5;vel.y=Math.max(0,vel.y);vel.x*=.85;vel.z*=.85}
+  camera.getWorldPosition(head);
+  const max=admin?9.5:19,d=Math.hypot(head.x,head.z);
+  if(d>max){rig.position.x-=head.x*(1-max/d);rig.position.z-=head.z*(1-max/d)}
+}
+renderer.xr.addEventListener('sessionend',()=>{rig.position.y=rig.position.y>20?Y:0;vel.set(0,0,0);prev.fill(null)});
+let snapped=false;const clock=new THREE.Clock(),head=V(),fwd=V(),UP=V(0,1,0);
+function turn(angle){
+  prev.fill(null);
+  camera.getWorldPosition(head);
+  rig.position.sub(head).applyAxisAngle(UP,angle).add(head);rig.rotation.y+=angle;
+}
+renderer.setAnimationLoop(()=>{
+  const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+  let mx=touch.x+(keys.KeyD||0)-(keys.KeyA||0),my=touch.y+(keys.KeyS||0)-(keys.KeyW||0);
+  if(renderer.xr.isPresenting) inputs.forEach(src=>{
+    const pad=src&&src.gamepad;if(!pad)return;
+    const right=src.handedness==='right',x=pad.axes[2]||0,y=pad.axes[3]||0;
+    if(!right){}
+    else if(Math.abs(x)>.7){if(!snapped){turn(-Math.sign(x)*Math.PI/6);snapped=true}}
+    else if(Math.abs(x)<.3)snapped=false;
+    const u=arms[right?1:0].userData,trig=pad.buttons[0]?.value||0,grip=pad.buttons[1]?.value||0;
+    const want=right?[trig,grip,grip]:[grip,grip,trig];
+    u.fingers.forEach(([a,b],i)=>{u.curl[i]+=(want[i]-u.curl[i])*Math.min(1,dt*15);a.rotation.x=-u.curl[i]*1.1;b.rotation.x=-u.curl[i]*1.3});
+  });
+  if(mx||my){
+    camera.getWorldDirection(fwd);fwd.y=0;fwd.normalize();
+    rig.position.addScaledVector(fwd,-my*3*dt).addScaledVector(V(-fwd.z,0,fwd.x),mx*3*dt);
+    camera.getWorldPosition(head);const d=Math.hypot(head.x,head.z);
+    if(d>19){rig.position.x-=head.x*(1-19/d);rig.position.z-=head.z*(1-19/d)}
+  }
+  falls.forEach(m=>m.uniforms.t.value=t);
+  spin.forEach(o=>o.rotation.y+=dt*.3);
+  floaters.forEach(([g,y],i)=>g.position.y=y+Math.sin(t*.5+i)*.5);
+  if(renderer.xr.isPresenting)handMove(dt);
+  adminTick(dt);
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
